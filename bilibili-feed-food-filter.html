@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B站首页美食过滤 — 设计与验证记录</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1d2129; --line:#2a2f3a;
+    --text:#e6e8ec; --muted:#9aa0aa; --dim:#6f7682;
+    --pink:#fb7299; --blue:#00aeec; --green:#3ddc97; --amber:#f5b942; --red:#ff6b6b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font:15px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;}
+  .wrap{max-width:1080px;margin:0 auto;padding:40px 24px 80px}
+  header{border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:34px}
+  h1{font-size:28px;margin:0 0 10px;letter-spacing:.2px}
+  h2{font-size:20px;margin:44px 0 14px;padding-left:11px;border-left:3px solid var(--pink)}
+  h3{font-size:15px;margin:24px 0 8px;color:var(--text)}
+  p{color:#c9cdd4;margin:10px 0}
+  .meta{display:flex;flex-wrap:wrap;gap:8px 18px;color:var(--muted);font-size:13px}
+  .meta code{color:var(--blue)}
+  .lead{background:linear-gradient(135deg,rgba(251,114,153,.10),rgba(0,174,236,.08));
+    border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:22px 0}
+  .lead b{color:#fff}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:18px 0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .card .k{font-size:12px;color:var(--dim);letter-spacing:.4px;text-transform:uppercase}
+  .card .v{font-size:24px;font-weight:700;margin-top:4px}
+  .card .v.pink{color:var(--pink)} .card .v.green{color:var(--green)}
+  .card .v.blue{color:var(--blue)} .card .v.amber{color:var(--amber)}
+  table{width:100%;border-collapse:collapse;margin:16px 0;font-size:13.5px}
+  th,td{border:1px solid var(--line);padding:9px 11px;text-align:left;vertical-align:top}
+  th{background:var(--panel2);color:var(--muted);font-weight:600;font-size:12.5px}
+  td code{background:#22262f;padding:1px 5px;border-radius:4px;color:#b7d7ff;font-size:12.5px}
+  .ok{color:var(--green)} .bad{color:var(--red)} .warn{color:var(--amber)}
+  ul{padding-left:20px} li{margin:6px 0;color:#c9cdd4}
+  .flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0;margin:20px 0;
+    border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .step{padding:16px;background:var(--panel);border-right:1px solid var(--line)}
+  .step:last-child{border-right:0}
+  .step .n{font-size:11px;color:var(--pink);letter-spacing:1px}
+  .step .t{font-weight:600;margin:4px 0 6px}
+  .step .d{font-size:12.5px;color:var(--muted);line-height:1.6}
+  .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;
+    border:1px solid var(--line);color:var(--muted);margin-left:6px}
+  .tag.p{border-color:rgba(251,114,153,.45);color:#ffabc5}
+  .tag.b{border-color:rgba(0,174,236,.45);color:#8fd9f6}
+  .tag.g{border-color:rgba(61,220,151,.45);color:#9becc9}
+  .tag.a{border-color:rgba(245,185,66,.45);color:#ffd88a}
+  .log{border-left:2px solid var(--line);margin-left:6px;padding-left:18px}
+  .log .item{position:relative;margin:0 0 20px}
+  .log .item::before{content:"";position:absolute;left:-24px;top:7px;width:9px;height:9px;
+    border-radius:50%;background:var(--pink);box-shadow:0 0 0 3px rgba(251,114,153,.15)}
+  .log .ts{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .log .hd{font-weight:600;margin:2px 0 4px}
+  .log .bd{font-size:13.5px;color:#b9bec7}
+  .note{background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--amber);
+    border-radius:8px;padding:12px 16px;margin:16px 0;font-size:13.5px;color:#cfd3da}
+  .mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px}
+  footer{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);color:var(--dim);font-size:12.5px}
+  @media (max-width:640px){ .wrap{padding:24px 14px 60px} h1{font-size:23px} table{font-size:12.5px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>B站首页美食过滤 — 设计与验证记录</h1>
+  <div class="meta">
+    <span>2026-11-30 · 12:49–13:06（UTC+8）</span>
+    <span>会话 <code>sess_8a91dc7d</code></span>
+    <span>账号 <code>林忌寒 / 364427553</code></span>
+    <span>脚本 <code>v1.3.0</code></span>
+  </div>
+</header>
+
+<div class="lead">
+  <b>一句话结论：</b>「自动点不感兴趣」不是可靠方案——该接口未登录也返回 <code>code:0</code>（假成功）。
+  真正有效的是<b>在数据渲染前用分区 tid 隐藏</b>：实测 7 条美食全部命中、0 误杀，且删条目不会留白。
+  大模型判定作为可选的第三层，能把标题语义纳入判断。
+</div>
+
+<div class="grid">
+  <div class="card"><div class="k">真实样本</div><div class="v">108 条</div><div class="muted">登录态首页，约 16% 美食</div></div>
+  <div class="card"><div class="k">分区复核准确率</div><div class="v green">7 / 7</div><div class="muted">缓存 tid 与实时一致</div></div>
+  <div class="card"><div class="k">关键词召回（初版）</div><div class="v amber">2 / 7</div><div class="muted">补词 + 分区后补齐</div></div>
+  <div class="card"><div class="k">过滤造成空位</div><div class="v blue">0</div><div class="muted">删 3/10 后空卡数不变</div></div>
+</div>
+
+<h2>一、为什么会「网页脏、安卓干净」</h2>
+<p>网页和 App 是两套推荐服务，同一账号在两端的画像消费方式不同：</p>
+<table>
+  <thead><tr><th>端</th><th>推荐接口</th><th>认证</th></tr></thead>
+  <tbody>
+    <tr><td>网页</td><td class="mono">api.bilibili.com/x/web-interface/wbi/index/top/feed/rcmd</td><td>Cookie + WBI 签名</td></tr>
+    <tr><td>App</td><td class="mono">app.bilibili.com/x/v2/feed/index</td><td>App 签名 + access_key</td></tr>
+  </tbody>
+</table>
+<p class="note">这解释了「安卓端没问题」：不是账号画像坏了，而是网页侧模型的召回/排序结果不同。因此清空历史、重置画像既不必要，也可能让推荐变差。</p>
+
+<h2>二、四层架构（最终实现）</h2>
+<div class="flow">
+  <div class="step"><div class="n">LAYER 1</div><div class="t">SSR 首屏 · DOM 清扫</div>
+    <div class="d">首页首屏是服务端渲染，数据在 <code>window.__pinia.feed</code>，不发 fetch。对已渲染卡片按 bvid 幂等判定。</div></div>
+  <div class="step"><div class="n">LAYER 2</div><div class="t">fetch 响应改写</div>
+    <div class="d">滚动/换一换走 <code>feed/rcmd</code>，在 Vue 消费前删掉命中条目；网格自动重排，不留白。</div></div>
+  <div class="step"><div class="n">LAYER 3</div><div class="t">分区 tid 校验</div>
+    <div class="d">不确定的卡片查一次 <code>/x/web-interface/view</code>，美食区 <code>{76,211,212,213,214,215}</code> 才隐藏；结果永久缓存。</div></div>
+  <div class="step"><div class="n">LAYER 4</div><div class="t">大模型 / 兜底</div>
+    <div class="d">可选：标题批量送 OpenAI 兼容接口做语义判定；MutationObserver + 2.5s 全扫兜住节点复用。</div></div>
+</div>
+
+<h2>三、关键实测证据</h2>
+
+<h3>3.1 接口「假成功」</h3>
+<p>用 <code>csrf=test</code>、未登录状态调用负反馈接口：</p>
+<p class="mono" style="background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px">
+POST /x/web-interface/feedback/dislike<br>
+→ {"code":0,"message":"OK","ttl":1}
+</p>
+<p>所以：返回成功 ≠ 真的记录；自动化脚本无法据此重试或统计。这是「点了很多次不感兴趣却没用」的一个可能解释，也决定了负反馈只能做辅助。</p>
+
+<h3>3.2 分区复核</h3>
+<table>
+  <thead><tr><th>标题</th><th>缓存 tid</th><th>实时 tid</th><th>结果</th></tr></thead>
+  <tbody>
+    <tr><td>兄弟下雨天翻螃蟹</td><td>214</td><td>214</td><td class="ok">一致</td></tr>
+    <tr><td>德国小院柴火锅炖东北大丰收</td><td>215</td><td>215</td><td class="ok">一致</td></tr>
+    <tr><td>惠州 20 年厨艺老农庄</td><td>212</td><td>212</td><td class="ok">一致</td></tr>
+    <tr><td>148 元天价火鸡面</td><td>213</td><td>213</td><td class="ok">一致</td></tr>
+    <tr><td>玉林牛料大排档</td><td>212</td><td>212</td><td class="ok">一致</td></tr>
+    <tr><td>最该滚出中国的糖果</td><td>213</td><td>213</td><td class="ok">一致</td></tr>
+    <tr><td>汕尾海膏蟹 / 濑尿虾</td><td>215</td><td>215</td><td class="ok">一致</td></tr>
+  </tbody>
+</table>
+<p>判定来源：关键词 2 条，分区补杀 5 条。<b>分区是主力，关键词只是快速路径。</b></p>
+
+<h3>3.3 过滤是否留白</h3>
+<table>
+  <thead><tr><th>场景</th><th>卡片总数</th><th>空卡片</th></tr></thead>
+  <tbody>
+    <tr><td>基线（无过滤）</td><td>21</td><td>2</td></tr>
+    <tr><td>换一换后（无过滤）</td><td>20</td><td>2</td></tr>
+    <tr><td>丢删 3/10 条后</td><td>18</td><td class="ok">2（不变）</td></tr>
+  </tbody>
+</table>
+
+<h3>3.4 大模型链路（mock 验证）</h3>
+<ul>
+  <li>17 条标题一次批量请求，0 失败；6 张卡片按 <code>src=llm</code> 隐藏。</li>
+  <li>https 页面直连 <code>http://127.0.0.1:8787</code> 成功（Chrome 视 localhost 为可信来源）。</li>
+  <li>CORS 预检：DeepSeek / OpenAI / SiliconFlow / Moonshot / DashScope 通过；智谱 bigmodel 无 CORS 头，会被浏览器拦截。</li>
+</ul>
+
+<h2>四、方案对比与选择</h2>
+<table>
+  <thead><tr><th>方案</th><th>见效</th><th>改变推荐</th><th>风险</th><th>结论</th></tr></thead>
+  <tbody>
+    <tr><td>关键词隐藏</td><td>立即</td><td>否</td><td>低</td><td>召回不足，只作快速路径</td></tr>
+    <tr><td><b>关键词 + 分区隐藏</b></td><td>1–3s</td><td>否</td><td>低</td><td class="ok"><b>主力（默认）</b></td></tr>
+    <tr><td>+ 大模型语义判定</td><td>1–3s</td><td>否</td><td>中（Key/费用）</td><td class="ok">追求准确率时开启</td></tr>
+    <tr><td>自动「不感兴趣」</td><td>数天</td><td>弱</td><td>中（假成功/风控）</td><td class="warn">仅作长期辅助</td></tr>
+    <tr><td>自动拉黑 UP</td><td>立即</td><td>强</td><td>高（不可逆）</td><td class="bad">仅手动处理个案</td></tr>
+    <tr><td>换 App 推荐流</td><td>立即</td><td>换源</td><td>中（token/第三方）</td><td class="warn">根治备选（BiliKit Feed）</td></tr>
+    <tr><td>现成综合脚本</td><td>立即</td><td>否</td><td>低</td><td>零维护备选</td></tr>
+    <tr><td>换首页入口</td><td>立即</td><td>绕过</td><td>无</td><td>只要能不看推荐</td></tr>
+  </tbody>
+</table>
+
+<h2>五、设计决策记录</h2>
+<div class="log">
+
+  <div class="item">
+    <div class="ts">12:49 · 初始判断</div>
+    <div class="hd">先确认机制，不先写脚本</div>
+    <div class="bd">先抓真实请求与 DOM。结果：首页首屏不发 rcmd 请求，说明是 SSR——如果直接写 fetch 钩子，首屏会整体漏掉。这一步改变了架构。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">12:52 · 决策 1</div>
+    <div class="hd">过滤放在「响应改写」而不是「点 DOM 按钮」</div>
+    <div class="bd">DOM 里没有 aid/mid/track_id，靠模拟点击还要处理菜单、登录、风控。改写在数据层一次完成，且实测无留白。<br>
+    <span class="tag p">替代方案</span> 自动点击“不感兴趣”按钮 —— 脆弱、慢、无法批量。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">12:55 · 决策 2</div>
+    <div class="hd">负反馈默认关闭，只对高置信度条目开放</div>
+    <div class="bd">接口假成功 + 网页端只有 reason_id=1 → 不能作为主力。脚本提供 off / dry / on 三态，默认 off。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">12:58 · 决策 3</div>
+    <div class="hd">加入分区 tid 校验，作为第二判据</div>
+    <div class="bd">真实样本里关键词只覆盖 2/7。tid 是 B 站自己的分类，命中美食区再隐藏；“蛋糕店”这类误判会被 tid=256 证伪并还原。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">13:00 · 缺陷修复</div>
+    <div class="hd">卡片节点复用导致脏标记</div>
+    <div class="bd">发现一张非美食卡被标成 tid 来源隐藏。根因：Vue 复用节点且只改文本，<code>childList</code> 观察不到。修复：每轮按当前 bvid 重判 + 监听 <code>characterData</code> + 2.5s 兜底全扫。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">13:03 · 需求追加</div>
+    <div class="hd">大模型批量判定 + 图形化配置</div>
+    <div class="bd">面板增加：Base URL、API Key、获取模型、模型下拉、测试判定、启用开关。判定优先级改为 <b>大模型 &gt; 分区 &gt; 关键词</b>；结果按 bvid 缓存，避免重复计费。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">13:05 · 验证</div>
+    <div class="hd">mock 服务端到端跑通</div>
+    <div class="bd">17 条一批、0 失败、6 张卡按 llm 来源隐藏、无 JS 报错。顺带验证 localhost 混合内容可用。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">13:34 · 线上反馈</div>
+    <div class="hd">用户报告：今日命中 137，今日反馈 0</div>
+    <div class="bd">用 opencli 绑定 Chrome 复现。先确认这不是统计 bug：命中计数来自隐藏路径，反馈计数来自发送路径，两者互不影响。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">13:36 · 根因一</div>
+    <div class="hd">默认模式是「关闭」</div>
+    <div class="bd">面板统计行只显示数字，没显示模式，容易误以为脚本在发反馈。实际上 <code>cfg.dislike='off'</code> 时 <code>enqueueDislike</code> 直接返回。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">13:38 · 根因二（真 bug）</div>
+    <div class="hd">SESSDATA 是 HttpOnly，登录判断永远 false</div>
+    <div class="bd">在用户 Chrome 实测：<code>document.cookie</code> 能读到 <code>bili_jct</code>，读不到 <code>SESSDATA</code>；而 <code>/x/web-interface/nav</code> 返回 <code>isLogin:true</code>。旧代码 <code>isLoggedIn()</code> 要求两者都存在 → 每次都被记为 <code>skip-not-login</code>，一条也发不出去。<br>
+    <span class="tag a">影响</span> 即使把模式切到「开启」，反馈仍为 0。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">13:41 · 修复</div>
+    <div class="hd">登录判断改为 bili_jct + nav 校验</div>
+    <div class="bd">CSRF 用可读的 <code>bili_jct</code>；登录态用 <code>/x/web-interface/nav</code> 校验一次并缓存。负反馈从「隐藏分支」移出，先隐藏后开模式也能补发。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">13:43 · 策略收紧</div>
+    <div class="hd">只有分区/大模型确认才写账号</div>
+    <div class="bd">测试发现「吃了不会说话的亏」被 <code>吃</code> 误判。且 fetch 层是渲染前删除，删错无法纠正。于是：fetch 层只删决定性证据（分区/大模型/高分 ≥6），模糊命中放行交给 tid 校验；自动反馈只对已确认条目开放。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">13:45 · 验证</div>
+    <div class="hd">拦截请求验证发送链路</div>
+    <div class="bd">用本地拦截器截住 <code>/feedback/dislike</code>（不真的写账号）：<code>login:true</code>、<code>sent:2</code>、请求体字段完整（<code>app_id=100</code>、<code>goto=av</code>、<code>id</code>、<code>mid</code>、<code>track_id</code>、<code>reason_id=1</code>、<code>csrf</code>）。隐藏卡片全部 <code>src=tid</code>，无关键词误删。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">13:47 · 需求追加</div>
+    <div class="hd">补发旧脚本过滤过的 176 条</div>
+    <div class="bd">旧版只存了 bvid，没有 track_id。实现“补发历史”按钮：bvid → <code>/x/web-interface/view</code> 取回 aid/mid/tid，只对美食区发送，<code>track_id</code> 传空（官方前端对缺失值就是空串），每条间隔 2.2–4s，单次上限 20。<br>
+    <span class="tag g">验证</span> 种子 3 条（美食 1 + 非美食 2），只有美食那条发出，另外两条被跳过。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">13:52 · 线上问题</div>
+    <div class="hd">magpie 本地接口报 Failed to fetch</div>
+    <div class="bd">排查：<code>127.0.0.1:3425/v1/models</code> 直接请求 200、51 个模型、chat 正常；但它<b>不返回 CORS 头</b>，<code>OPTIONS</code> 预检直接 403。浏览器从 https 页面带 <code>Authorization</code> 请求必然先预检 → 被拒。<br>
+    <span class="tag g">解决</span> 加 <code>magpie-cors-proxy.js</code>（本地 8790 转发 3425，补齐 CORS 与 Private-Network 头）。实测页面直连 8790 拿到 51 个模型，脚本批量判定 19 条 0 失败。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">13:55 · 线上问题</div>
+    <div class="hd">过滤在涨，反馈十分钟不动</div>
+    <div class="bd">直接读 Chrome 的 localStorage（LevelDB）拿到真实状态：<code>matched:228</code>、<code>disliked:72</code>、<code>llmCount:304</code>。对照配置里的 <code>llm.maxPerDay:300</code> —— 大模型额度已用满，分区查询每页上限也用完，新卡片只剩关键词隐藏，不再满足“分区/大模型确认”，所以反馈停滞。<br>
+    <span class="tag g">修复</span> 关键词评分 ≥5 也算确认；分区每页上限 40→80；面板新增“未确认 N”。验证：LLM 额度设 0、关闭分区校验，评分 7 的条目仍成功发出反馈。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">13:56 · 用户决定</div>
+    <div class="hd">取消大模型额度限制</div>
+    <div class="bd"><code>llm.maxPerPage</code> / <code>llm.maxPerDay</code> 默认改为 <code>0</code>（不限），旧默认 <code>300/40</code> 自动迁移为 0。验证：伪造“今日已用 400 次”后，LLM 仍继续判定（17 条、0 失败）。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">13:58 · 需求追加</div>
+    <div class="hd">关键词表要增量自学习</div>
+    <div class="bd">把分区/大模型的判定变成免费标签（标题 + 1/0，按标题去重）。每条标签带 <code>m</code> 标记，<b>只学一次</b>；n-gram 计数累计在 <code>bff:mine</code>，所以是增量而非全量重跑。有 LLM 时让模型从新增样本抽词，没有就用统计（美食出现 ≥2 次、非美食 0 次）。候选先展示，点“应用”才写入 <code>extraKeywords</code>；带停用词与子串去重。<br>
+    <span class="tag g">验证</span> 6 条 → 候选「钵钵鸡」；再点提示“没有新标注”；加 2 条后只处理这 2 条（累计 8）。LLM 通道：7 条 → 候选「钵钵鸡」。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">14:02 · 用户修正</div>
+    <div class="hd">学习阈值要按错误类型分开</div>
+    <div class="bd">用户指出：<b>关键词命中但复核否决</b> 是精度问题，单样本就该学；<b>关键词漏网但复核命中</b> 是召回问题，要攒阈值批量学。判断正确——两类错误代价不对称，而且旧实现里统计通道要求 ≥2、大模型通道却命中一次就上榜，自相矛盾。<br>
+    <span class="tag g">改为</span> FP 单样本立即入 <code>titleWhitelist</code> 并归因到具体关键词；例外短语需 ≥2 次；新词需 ≥2 条标题/2 个批次；大模型通道同步收紧。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">14:04 · 验证</div>
+    <div class="hd">非对称学习生效</div>
+    <div class="bd">两个 FP（都含「吃」）→ 白名单 2 条、<code>kwFp:{"吃":2}</code>、<code>exBg:{"吃了":2}</code>；三个 FN「钵钵鸡」+ 一个只出现一次的「烤冷面」→ 只采纳「钵钵鸡」，烤冷面被阈值挡住；输出「新词：钵钵鸡；例外：吃了」。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">12-01 23:48 · 线上复现</div>
+    <div class="hd">反馈仍停滞：上限与确认门槛双重卡住</div>
+    <div class="bd">用户明确要求三个上限全部取消。根因有两条：① localStorage 里的旧配置（6/10/20）覆盖了默认值；② “分区/大模型确认才发” 的前置条件让分数 2–4 的条目被隐藏却不反馈。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">12-01 23:51 · 修复</div>
+    <div class="hd">隐藏即反馈 + 三个上限强制为 0</div>
+    <div class="bd">加载时无条件把 <code>maxPerPage/maxPerDay/backfillMax</code> 写成 0 并持久化；删掉确认门槛，<code>isFood</code> 即入队；每次打开首页 8 秒后自动补发 <code>counted - seen</code> 的缺口，不限条数，只保留 2–4 秒节奏。<br>
+    <span class="tag g">验证</span> 旧配置 6/10/20 → 全部变 0；关闭分区与大模型，5 秒内发出 1 条（分数 2），19 秒累计 4 条、<code>skippedCap:0</code>，补发请求 3 条。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">12-02 00:12 · 用户质疑</div>
+    <div class="hd">186 条新标注，为什么只学 60 条</div>
+    <div class="bd">原实现为控制单次 LLM 请求量，把 <code>fresh</code> 截断到 <code>slice(-60)</code>，但界面上仍显示 186，造成“大部分样本被闲置”。判断正确：统计通道处理全部样本几乎零成本，LLM 也应该分批跑完。<br>
+    <span class="tag g">改为</span> 一次点击处理全部未学标注；LLM 按 20 正 + 10 负串行分批，面板显示 <code>1/9</code> 进度。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">12-02 00:16 · 验证</div>
+    <div class="hd">186 条全部学完</div>
+    <div class="bd">种子 100 条「钵钵鸡」正样本 + 86 条「三角洲」负样本，开启大模型：<code>learned:186</code>，LLM 分 9 批，候选池 <code>钵钵鸡:5</code>、<code>真的香:5</code>；统计计数 <code>钵钵鸡 p=100,n=0</code>。顺手把「真的香」这类通用夸赞加入停用词。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">12-02 00:17 · 需求追加</div>
+    <div class="hd">后台定期自动补发</div>
+    <div class="bd">把一次性的开机补发改成常驻：打开首页 8 秒先补一次，之后每 2 分钟检查 <code>counted &gt; seen</code>，有缺口就补，不限条数；<code>backfill</code> 自带互斥，重复触发不会并行。</div>
+  </div>
+
+  <div class="item">
+    <div class="ts">12-14 · 需求变更（v1.4.3）</div>
+    <div class="hd">取消候选上限 + 新增「全量学习」按钮</div>
+    <div class="bd">MINE_PROMPT 不再写死「最多 8 个」，改为由大模型按区分度自行决定数量，没有合格词就返回空数组；<code>compact</code> 末尾的 <code>slice(0, 8)</code> 一并移除。保留原有增量分批路径（20 正 + 10 负一批），另加「全量学习」按钮：把所有标注一次提交给大模型，失败自动重试一次，适合上下文足够大时使用。两条路径共用同一套统计门槛（支持度 ≥2、正例出现且负例为 0、子串去重）与「应用候选关键词」确认。</div>
+  </div>
+
+</div>
+
+<h2>六、偏离与权衡</h2>
+<table>
+  <thead><tr><th>项</th><th>原设想</th><th>实际做法</th><th>原因</th></tr></thead>
+  <tbody>
+    <tr><td>过滤时机</td><td>点击卡片按钮</td><td>改写 fetch 响应 + DOM 清扫</td><td>DOM 无元数据；改写更稳、更快、无留白</td></tr>
+    <tr><td>负反馈</td><td>自动点“不感兴趣”</td><td>默认关闭，三态可切</td><td>接口假成功，无法验证；高频有风控风险</td></tr>
+    <tr><td>分类依据</td><td>标题关键词</td><td>关键词 → 分区 → 大模型</td><td>关键词召回仅 29%，分区是最强信号</td></tr>
+    <tr><td>大模型调用</td><td>每条一次</td><td>批量 + 本地缓存</td><td>降低延迟与费用；一个视频只判一次</td></tr>
+    <tr><td>JEv</td><td>直接接入 JEv API</td><td>不直接接；作为离线标注器或本地桥</td><td>JEv 是 MCP（stdio），非 OpenAI 兼容 HTTP；浏览器无法直连</td></tr>
+  </tbody>
+</table>
+
+<h2>七、待确认 / 开放问题</h2>
+<ul>
+  <li><b>赶海、采菌、农产品丰收</b>算不算你要过滤的“美食”？目前按 B 站分区判断，可能保留。可通过 <code>extraKeywords</code> 强制加入。</li>
+  <li><b>大模型选哪家</b>：需要你提供可用的 Base URL + Key；我建议先用便宜的小模型跑“仅记录”对比。</li>
+  <li><b>是否要自动负反馈</b>：默认关闭。开启后不限条数，只受队列串行与页面生命周期约束。</li>
+  <li><b>是否要覆盖搜索页/热门页</b>：目前只做首页，避免误伤其他页面。</li>
+  <li><b>JEv</b>：如果你有 TypeSafe Key，我可以先用它离线标一批真实标题，把结论固化成关键词/UP 黑名单；或者写一个本地 OpenAI 兼容桥接。</li>
+</ul>
+
+<h2>八、交付文件</h2>
+<table>
+  <thead><tr><th>文件</th><th>用途</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">bilibili-food-filter.user.js</td><td>油猴脚本本体（v1.4.3，四层架构 + 面板 + 大模型）</td></tr>
+    <tr><td class="mono">README.md</td><td>安装、配置、验证、回滚、限制</td></tr>
+    <tr><td class="mono">bilibili-feed-food-filter.md</td><td>机制研究与方案对比报告</td></tr>
+    <tr><td class="mono">mock-llm-server.js</td><td>本地 OpenAI 兼容 mock，用于验证判定链路</td></tr>
+    <tr><td class="mono">serve-userscript.js</td><td>本机静态服务，用于触发 Tampermonkey 安装/更新页</td></tr>
+    <tr><td class="mono">magpie-cors-proxy.js</td><td>给 3425 加 CORS 的本地代理（8790）</td></tr>
+    <tr><td class="mono">start-proxy.bat</td><td>双击启动代理</td></tr>
+    <tr><td class="mono">bilibili-feed-food-filter.html</td><td>本页：设计决策与验证记录</td></tr>
+  </tbody>
+</table>
+
+<footer>
+  首次记录 2026-12-02 00:18 · 最后更新 2026-12-14（UTC+8） · 实测账号 mid 364427553 ·
+  脚本 v1.4.3 · 反馈与补发验证均使用本地拦截器，未向该账号写入真实负反馈
+</footer>
+
+</div>
+</body>
+</html>
